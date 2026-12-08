@@ -173,6 +173,10 @@ for (const alter of [
   "ALTER TABLE ml_accounts ADD COLUMN token_expires_at TEXT",
   "ALTER TABLE ml_accounts ADD COLUMN scopes TEXT",
   "ALTER TABLE ml_accounts ADD COLUMN connected_at TEXT",
+  // --- enlace de datos importados de ML ---
+  "ALTER TABLE products ADD COLUMN ml_item_id TEXT",
+  "ALTER TABLE sales ADD COLUMN ml_order_id TEXT",
+  "ALTER TABLE sales ADD COLUMN ml_fee INTEGER NOT NULL DEFAULT 0",
 ]) {
   try { await db.execute(alter); } catch { /* la columna ya existe */ }
 }

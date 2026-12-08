@@ -6,6 +6,7 @@ import {
   Loader2,
   Link2,
   AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
@@ -34,6 +35,7 @@ export function MercadoLibre() {
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(true);
   const [connecting, setConnecting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -75,6 +77,18 @@ export function MercadoLibre() {
     }
   };
 
+  const syncData = async () => {
+    setSyncing(true);
+    try {
+      const r = await api<{ items: number; orders: number }>("/meli/import", { method: "POST" });
+      toast(`Importado: ${r.items} publicaciones y ${r.orders} ventas nuevas ✓`, "success");
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (e) {
+      toast((e as Error).message || "No se pudo importar", "error");
+      setSyncing(false);
+    }
+  };
+
   const disconnect = async (acc: MeliAccount) => {
     if (!window.confirm(`¿Desconectar la cuenta ${acc.nickname}? Vas a dejar de sincronizar sus datos.`)) return;
     try {
@@ -92,10 +106,18 @@ export function MercadoLibre() {
         title="Mercado Libre"
         subtitle="Conectá todas tus cuentas de Mercado Libre y gestionálas desde un solo lugar."
         actions={
-          <Button onClick={startConnect} disabled={!configured || connecting}>
-            {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            Conectar cuenta
-          </Button>
+          <div className="flex items-center gap-2">
+            {accounts.length > 0 && (
+              <Button variant="outline" onClick={syncData} disabled={syncing}>
+                {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Sincronizar datos
+              </Button>
+            )}
+            <Button onClick={startConnect} disabled={!configured || connecting}>
+              {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              Conectar cuenta
+            </Button>
+          </div>
         }
       />
 

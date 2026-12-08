@@ -8,6 +8,7 @@ import { seedMaqjeez } from "./seed.js";
 import { hashPassword, verifyPassword, signToken, authMiddleware } from "./auth.js";
 import { randomUUID } from "node:crypto";
 import { meliConfigured, authUrl, exchangeCode, getUserMe } from "./meli.js";
+import { importAccount } from "./meli-sync.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = resolve(__dirname, "../../dist");
@@ -279,6 +280,27 @@ app.delete("/api/meli/accounts/:id", async (req, res) => {
   if (!acc) return res.status(404).json({ error: "Cuenta no encontrada" });
   await run("DELETE FROM ml_accounts WHERE id = ?", [acc.id]);
   res.json({ ok: true });
+});
+
+// Importa publicaciones y ventas reales de todas las cuentas conectadas.
+app.post("/api/meli/import", async (req, res) => {
+  try {
+    const accounts = await all(
+      "SELECT * FROM ml_accounts WHERE company_id = ? AND access_token IS NOT NULL",
+      [cid(req)],
+    );
+    if (!accounts.length) return res.status(400).json({ error: "No hay cuentas de Mercado Libre conectadas." });
+    let items = 0, orders = 0;
+    for (const acc of accounts) {
+      const r = await importAccount(acc);
+      items += r.items;
+      orders += r.orders;
+    }
+    res.json({ ok: true, accounts: accounts.length, items, orders });
+  } catch (e) {
+    console.error("[meli/import] error:", e && (e.stack || e.message || e));
+    res.status(500).json({ error: e.message || "No se pudo importar de Mercado Libre." });
+  }
 });
 
 app.get("/api/me", async (req, res) => {
