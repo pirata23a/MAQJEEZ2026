@@ -220,6 +220,7 @@ app.get("/api/meli/callback", async (req, res) => {
     }
     return back("ml=ok");
   } catch (e) {
+    console.error("[meli/callback] error:", e && (e.stack || e.message || e));
     return back(`ml=err&msg=${encodeURIComponent(e.message || "error")}`);
   }
 });
