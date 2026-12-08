@@ -123,6 +123,19 @@ CREATE TABLE IF NOT EXISTS ml_accounts (
   health TEXT NOT NULL DEFAULT 'ok'
 );
 CREATE INDEX IF NOT EXISTS idx_ml_company ON ml_accounts(company_id);
+CREATE TABLE IF NOT EXISTS ml_oauth_states (
+  state TEXT PRIMARY KEY,
+  company_id INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS ml_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ml_user_id INTEGER,
+  topic TEXT,
+  resource TEXT,
+  received_at TEXT DEFAULT (datetime('now')),
+  processed INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS repairs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
@@ -153,6 +166,13 @@ await db.executeMultiple(SCHEMA);
 for (const alter of [
   "ALTER TABLE repairs ADD COLUMN photos_budget TEXT NOT NULL DEFAULT '[]'",
   "ALTER TABLE sales ADD COLUMN channel TEXT NOT NULL DEFAULT 'local'",
+  // --- conexión real con Mercado Libre (OAuth) ---
+  "ALTER TABLE ml_accounts ADD COLUMN ml_user_id INTEGER",
+  "ALTER TABLE ml_accounts ADD COLUMN access_token TEXT",
+  "ALTER TABLE ml_accounts ADD COLUMN refresh_token TEXT",
+  "ALTER TABLE ml_accounts ADD COLUMN token_expires_at TEXT",
+  "ALTER TABLE ml_accounts ADD COLUMN scopes TEXT",
+  "ALTER TABLE ml_accounts ADD COLUMN connected_at TEXT",
 ]) {
   try { await db.execute(alter); } catch { /* la columna ya existe */ }
 }

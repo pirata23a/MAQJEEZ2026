@@ -6,6 +6,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { db, get, all, run } from "./db.js";
 import { seedMaqjeez } from "./seed.js";
 import { hashPassword, verifyPassword, signToken, authMiddleware } from "./auth.js";
+import { randomUUID } from "node:crypto";
+import { meliConfigured, authUrl, exchangeCode, getUserMe } from "./meli.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = resolve(__dirname, "../../dist");
@@ -177,9 +179,106 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
+/* ---------- Mercado Libre: rutas PÚBLICAS (las llama ML, sin JWT) ---------- */
+// Callback de OAuth: ML redirige acá con ?code & ?state.
+app.get("/api/meli/callback", async (req, res) => {
+  const { code, state, error } = req.query;
+  const back = (q) => res.redirect(`/mercado-libre?${q}`);
+  try {
+    if (error) return back(`ml=err&msg=${encodeURIComponent(String(error))}`);
+    if (!code || !state) return back("ml=err&msg=faltan_parametros");
+    const st = await get("SELECT * FROM ml_oauth_states WHERE state = ?", [String(state)]);
+    if (!st) return back("ml=err&msg=estado_invalido");
+    await run("DELETE FROM ml_oauth_states WHERE state = ?", [String(state)]);
+    const companyId = st.company_id;
+
+    const tok = await exchangeCode(String(code));
+    const me = await getUserMe(tok.access_token);
+    const expiresAt = new Date(Date.now() + (tok.expires_in || 21600) * 1000).toISOString();
+
+    const existing = await get(
+      "SELECT * FROM ml_accounts WHERE company_id = ? AND ml_user_id = ?",
+      [companyId, me.id],
+    );
+    if (existing) {
+      await run(
+        `UPDATE ml_accounts SET nickname=?, email=?, site=?, access_token=?, refresh_token=?,
+         token_expires_at=?, scopes=?, connected_at=COALESCE(connected_at, datetime('now')),
+         last_sync='recién', health='ok' WHERE id=?`,
+        [me.nickname || existing.nickname, me.email || "", me.site_id || "MLA",
+         tok.access_token, tok.refresh_token || "", expiresAt, tok.scope || "", existing.id],
+      );
+    } else {
+      const isFirst = !(await get("SELECT id FROM ml_accounts WHERE company_id=? AND access_token IS NOT NULL", [companyId]));
+      await run(
+        `INSERT INTO ml_accounts (company_id, nickname, site, email, ml_user_id, access_token,
+         refresh_token, token_expires_at, scopes, connected_at, is_default, last_sync, health)
+         VALUES (?,?,?,?,?,?,?,?,?,datetime('now'),?,'recién','ok')`,
+        [companyId, me.nickname || `ML ${me.id}`, me.site_id || "MLA", me.email || "", me.id,
+         tok.access_token, tok.refresh_token || "", expiresAt, tok.scope || "", isFirst ? 1 : 0],
+      );
+    }
+    return back("ml=ok");
+  } catch (e) {
+    return back(`ml=err&msg=${encodeURIComponent(e.message || "error")}`);
+  }
+});
+
+// Webhook de notificaciones de ML (ventas, items, preguntas, etc.).
+app.post("/api/webhooks/meli", async (req, res) => {
+  try {
+    const n = req.body || {};
+    await run("INSERT INTO ml_events (ml_user_id, topic, resource) VALUES (?,?,?)",
+      [n.user_id ?? null, n.topic || "", n.resource || ""]);
+  } catch { /* nunca fallar el ack */ }
+  res.sendStatus(200);
+});
+
 /* protegido + scope por empresa */
 app.use("/api", authMiddleware);
 const cid = (req) => req.user.companyId;
+
+/* ---------- Mercado Libre: rutas PROTEGIDAS ---------- */
+const mapMeliAccount = (r) => ({
+  id: String(r.id),
+  nickname: r.nickname,
+  site: r.site,
+  email: r.email || "",
+  mlUserId: r.ml_user_id != null ? String(r.ml_user_id) : null,
+  isDefault: !!r.is_default,
+  connectedAt: r.connected_at,
+  lastSync: r.last_sync,
+  health: r.health,
+});
+
+// ¿La app está configurada (hay credenciales en el server)?
+app.get("/api/meli/status", (_req, res) => res.json({ configured: meliConfigured() }));
+
+// Devuelve la URL de autorización para conectar una cuenta nueva.
+app.get("/api/meli/connect", async (req, res) => {
+  if (!meliConfigured())
+    return res.status(503).json({ error: "La conexión con Mercado Libre no está configurada en el servidor." });
+  const state = randomUUID();
+  await run("INSERT INTO ml_oauth_states (state, company_id) VALUES (?, ?)", [state, cid(req)]);
+  res.json({ url: authUrl(state) });
+});
+
+// Lista las cuentas de ML realmente conectadas (con token).
+app.get("/api/meli/accounts", async (req, res) => {
+  const rows = await all(
+    "SELECT * FROM ml_accounts WHERE company_id = ? AND access_token IS NOT NULL ORDER BY id",
+    [cid(req)],
+  );
+  res.json(rows.map(mapMeliAccount));
+});
+
+// Desconecta (borra) una cuenta.
+app.delete("/api/meli/accounts/:id", async (req, res) => {
+  const acc = await get("SELECT * FROM ml_accounts WHERE id = ? AND company_id = ?", [req.params.id, cid(req)]);
+  if (!acc) return res.status(404).json({ error: "Cuenta no encontrada" });
+  await run("DELETE FROM ml_accounts WHERE id = ?", [acc.id]);
+  res.json({ ok: true });
+});
 
 app.get("/api/me", async (req, res) => {
   const user = await get("SELECT * FROM users WHERE id = ?", [req.user.id]);
