@@ -1,6 +1,5 @@
 import {
   ShoppingBag,
-  Store,
   Wallet,
   Building2,
   Plus,
@@ -38,8 +37,7 @@ export function Inicio() {
         ? `${num(accounts.length)} cuentas · ${num(totals.listings)} publicaciones`
         : "Conectá tu cuenta",
     },
-    { name: "Mercado Pago", icon: Wallet, connected: true, meta: "Cobros sincronizados" },
-    { name: "Tiendanube", icon: Store, connected: false, meta: "Conectá tu tienda" },
+    { name: "Mercado Pago", icon: Wallet, connected: false, meta: "Conectá tu cuenta" },
     {
       name: "Local físico",
       icon: Building2,

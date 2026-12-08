@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { useAuth } from "@/context/auth-context";
+import { useProducts, stockLevel } from "@/context/products-context";
+import { useML } from "@/context/ml-context";
 import { cn } from "@/lib/utils";
 
 function IconAction({
@@ -52,8 +54,14 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useApp();
   const { user, company, logout } = useAuth();
+  const { products } = useProducts();
+  const { totals } = useML();
   const [userOpen, setUserOpen] = useState(false);
   const [search, setSearch] = useState("");
+
+  // conteos reales
+  const stockAlerts = products.filter((p) => (p.alertOn ?? true) && stockLevel(p) !== "ok").length;
+  const mlMessages = totals.questions + totals.messages;
 
   const initials = (user?.name || "?")
     .split(" ")
@@ -102,8 +110,8 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </div>
 
       <div className="hidden items-center gap-0.5 sm:flex">
-        <IconAction icon={MessageSquare} badge={3} label="Mensajes" onClick={() => navigate("/mercado-libre")} />
-        <IconAction icon={Bell} badge={5} label="Notificaciones" onClick={() => navigate("/alertas")} />
+        <IconAction icon={MessageSquare} badge={mlMessages} label="Mensajes" onClick={() => navigate("/mercado-libre")} />
+        <IconAction icon={Bell} badge={stockAlerts} label="Notificaciones" onClick={() => navigate("/alertas")} />
       </div>
 
       <button

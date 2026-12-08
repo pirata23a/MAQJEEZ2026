@@ -29,48 +29,9 @@ export async function seedMaqjeez() {
     [companyId, "MAQJEEZ", OWNER_EMAIL, hashPassword(OWNER_PASS), "owner"],
   );
 
-  const catalog = JSON.parse(readFileSync(resolve(__dirname, "catalog.json"), "utf-8"));
-
-  const stmts = catalog.map((p) => ({
-    sql: `INSERT INTO products (company_id, sku, name, category, price, cost, stock, min_stock, alert_on, sold30, sold_total, since, channels, image)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    args: [
-      companyId,
-      p.sku,
-      p.name,
-      p.category,
-      Math.round(p.priceWholesale * 1.5),
-      p.priceWholesale,
-      stockFor(p.sku),
-      3,
-      1,
-      0,
-      0,
-      "2026-08-01",
-      JSON.stringify(["ml", "local"]),
-      p.image || null,
-    ],
-  }));
-
-  // cargar en lotes (Turso: evita miles de round-trips)
-  const CHUNK = 250;
-  for (let i = 0; i < stmts.length; i += CHUNK) {
-    await db.batch(stmts.slice(i, i + CHUNK), "write");
-  }
-
-  await run("INSERT INTO suppliers (company_id, name, cuit, balance) VALUES (?,?,?,?)", [
-    companyId,
-    "Proveedor Mayorista",
-    "30-00000000-0",
-    0,
-  ]);
-  await run(
-    `INSERT INTO ml_accounts (company_id, nickname, site, email, reputation, badge, is_default, active_listings, pending_questions, pending_messages, sales_today, health)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [companyId, "MAQJEEZ", "MLA", OWNER_EMAIL, "verde", "lider-platinum", 1, catalog.length, 0, 0, 0, "ok"],
-  );
-
-  return { seeded: true, count: catalog.length, email: OWNER_EMAIL };
+  // Sin datos demo: la cuenta arranca vacía y se carga con datos reales
+  // (productos propios + ventas reales + cuentas de Mercado Libre conectadas).
+  return { seeded: true, count: 0, email: OWNER_EMAIL };
 }
 
 // ejecutable por CLI: npm run seed

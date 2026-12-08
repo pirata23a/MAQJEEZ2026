@@ -722,7 +722,11 @@ app.delete("/api/repairs/:id", async (req, res) => {
 
 /* ----------------------- mercado libre ----------------------- */
 app.get("/api/ml", async (req, res) => {
-  res.json((await all("SELECT * FROM ml_accounts WHERE company_id = ? ORDER BY id", [cid(req)])).map(mapMl));
+  // solo cuentas realmente conectadas (con token), nada de datos demo
+  res.json(
+    (await all("SELECT * FROM ml_accounts WHERE company_id = ? AND access_token IS NOT NULL ORDER BY id", [cid(req)]))
+      .map(mapMl),
+  );
 });
 app.post("/api/ml", async (req, res) => {
   const b = req.body || {};
